@@ -1081,7 +1081,7 @@ type MessageData struct {
 	MentionEveryone   bool               `json:"mention_everyone"`
 	Mentions          []User             `json:"mentions"`
 	MentionRoles      []string           `json:"mention_roles"`
-	MentionChannels   []string           `json:"mention_channels"`
+	MentionChannels   []ChannelMention   `json:"mention_channels"`
 	Attachments       []Attachment       `json:"attachments"`
 	Components        []MessageComponent `json:"components"`
 	Embeds            []Embed            `json:"embeds"`
@@ -1093,7 +1093,9 @@ type MessageData struct {
 	Activity          MessageActivity    `json:"activity"`
 	Application       MessageApplication `json:"application"`
 	Flags             int                `json:"flags"`
-	ReferencedMessage MessageReference   `json:"referenced_message"`
+	ReferencedMessage *MessageData       `json:"referenced_message"`
+	MessageReference  MessageReference   `json:"message_reference"`
+	ApplicationID     string             `json:"application_id"`
 	Interaction       MessageInteraction `json:"interaction"`
 	Thread            Channel            `json:"thread"`
 	StickerItems      []StickerItem      `json:"sticker_items"`

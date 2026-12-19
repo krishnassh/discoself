@@ -13,9 +13,9 @@ type User struct {
 	Locale        string `json:"locale,omitempty"`
 	Verified      bool   `json:"verified,omitempty"`
 	Email         string `json:"email,omitempty"`
-	Flags         uint64 `json:"flag,omitempty"`
+	Flags         uint64 `json:"flags,omitempty"`
 	PremiumType   uint64 `json:"premium_type,omitempty"`
-	PublicFlags   uint64 `json:"public_flag,omitempty"`
+	PublicFlags   uint64 `json:"public_flags,omitempty"`
 }
 
 type Guild struct {
@@ -208,7 +208,7 @@ type Application struct {
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
 	BotID       string `json:"bot_id"`
-	Flags       string `json:"flags"`
+	Flags       uint64 `json:"flags"`
 }
 
 type ApplicationCommand struct {
