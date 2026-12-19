@@ -42,12 +42,8 @@ func GenerateSessionID() string {
 	return b.String()
 }
 
-func GenerateSuperProperties(gateway *Gateway) string {
-	if gateway.superProperties != "" {
-		return gateway.superProperties
-	}
-
-	super := &types.SuperProperties{
+func superProperties(gateway *Gateway) types.SuperProperties {
+	return types.SuperProperties{
 		OS:                     gateway.Config.Os,
 		Browser:                gateway.Config.Browser,
 		Device:                 gateway.Config.Device,
@@ -63,6 +59,14 @@ func GenerateSuperProperties(gateway *Gateway) string {
 		ClientBuildNumber:      gateway.ClientBuildNumber,
 		ClientEventSource:      nil,
 	}
+}
+
+func GenerateSuperProperties(gateway *Gateway) string {
+	if gateway.superProperties != "" {
+		return gateway.superProperties
+	}
+
+	super := superProperties(gateway)
 
 	jsonData, err := json.Marshal(super)
 	if err != nil {
@@ -99,4 +103,19 @@ func setCommonHeaders(req *fasthttp.Request, gateway *Gateway, referrer string) 
 	req.Header.Set("referrerPolicy", "strict-origin-when-cross-origin")
 	req.Header.Set("priority", "u=1, i")
 	req.Header.SetUserAgent(gateway.Config.UserAgent)
+}
+
+// setJSONBody encodes body as JSON, so that quotes, newlines and backslashes in
+// caller-supplied strings cannot break or alter the request.
+func setJSONBody(req *fasthttp.Request, body any) error {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	req.SetBody(data)
+	return nil
+}
+
+func isSuccess(resp *fasthttp.Response) bool {
+	return resp.StatusCode() >= 200 && resp.StatusCode() < 300
 }
