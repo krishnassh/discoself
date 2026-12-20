@@ -2,6 +2,7 @@ package discord
 
 import (
 	"fmt"
+	"net/url"
 
 	"github.com/goccy/go-json"
 	"github.com/krishnassh/discoself/types"
@@ -19,13 +20,16 @@ func SendMessage(gateway *Gateway, channelID string, content string) bool {
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", gateway.Selfbot.User.ID, channelID))
 	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages")
-	req.SetBodyString(fmt.Sprintf(`{"mobile_network_type":"wifi","content":"%s","nonce":"%s","tts":false,"flags":0}`, content, GenerateNonce()))
+	if err := setJSONBody(req, map[string]any{"mobile_network_type": "wifi", "content": content, "nonce": GenerateNonce(), "tts": false, "flags": 0}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // SendMessageWithReply sends a message that replies to another message.
@@ -39,16 +43,19 @@ func SendMessageWithReply(gateway *Gateway, channelID string, content string, re
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", gateway.Selfbot.User.ID, channelID))
 	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages")
-	req.SetBodyString(fmt.Sprintf(
-		`{"content":"%s","nonce":"%s","tts":false,"flags":0,"message_reference":{"channel_id":"%s","message_id":"%s"}}`,
-		content, GenerateNonce(), channelID, replyMessageID,
-	))
+	if err := setJSONBody(req, map[string]any{
+		"content": content, "nonce": GenerateNonce(), "tts": false, "flags": 0,
+		"message_reference": map[string]string{"channel_id": channelID, "message_id": replyMessageID},
+	}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // EditMessage edits a message by ID.
@@ -62,13 +69,16 @@ func EditMessage(gateway *Gateway, channelID string, messageID string, content s
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", gateway.Selfbot.User.ID, channelID))
 	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages/" + messageID)
-	req.SetBodyString(fmt.Sprintf(`{"content":"%s"}`, content))
+	if err := setJSONBody(req, map[string]string{"content": content}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // DeleteMessage deletes a message by ID.
@@ -86,7 +96,7 @@ func DeleteMessage(gateway *Gateway, channelID string, messageID string) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // SendTyping sends a typing indicator in a channel.
@@ -104,7 +114,7 @@ func SendTyping(gateway *Gateway, channelID string) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // AddReaction adds a reaction to a message. Emoji must be in format "emojiName:emojiID" for custom emojis or just the emoji character for unicode emojis.
@@ -116,13 +126,13 @@ func AddReaction(gateway *Gateway, channelID string, messageID string, emoji str
 
 	req.Header.SetMethod("PUT")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", gateway.Selfbot.User.ID, channelID))
-	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages/" + messageID + "/reactions/" + emoji + "/@me")
+	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages/" + messageID + "/reactions/" + url.PathEscape(emoji) + "/@me")
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // RemoveReaction removes your own reaction from a message.
@@ -134,13 +144,13 @@ func RemoveReaction(gateway *Gateway, channelID string, messageID string, emoji 
 
 	req.Header.SetMethod("DELETE")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", gateway.Selfbot.User.ID, channelID))
-	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages/" + messageID + "/reactions/" + emoji + "/@me")
+	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages/" + messageID + "/reactions/" + url.PathEscape(emoji) + "/@me")
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // DeleteAllReactions removes all reactions from a message.
@@ -158,7 +168,7 @@ func DeleteAllReactions(gateway *Gateway, channelID string, messageID string) bo
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // GetChannel fetches a channel by ID.
@@ -175,7 +185,7 @@ func GetChannel(gateway *Gateway, channelID string) (types.Channel, error) {
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.Channel{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.Channel{}, parseError(resp)
 	}
 
@@ -200,7 +210,7 @@ func GetMessage(gateway *Gateway, channelID string, messageID string) (types.Mes
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.MessageData{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.MessageData{}, parseError(resp)
 	}
 
@@ -231,7 +241,7 @@ func GetMessages(gateway *Gateway, channelID string, limit int) ([]types.Message
 	if err := requestClient.Do(req, resp); err != nil {
 		return nil, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return nil, parseError(resp)
 	}
 
@@ -256,7 +266,7 @@ func GetPinnedMessages(gateway *Gateway, channelID string) ([]types.MessageData,
 	if err := requestClient.Do(req, resp); err != nil {
 		return nil, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return nil, parseError(resp)
 	}
 
@@ -282,7 +292,7 @@ func PinMessage(gateway *Gateway, channelID string, messageID string) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // UnpinMessage unpins a message in a channel.
@@ -300,7 +310,7 @@ func UnpinMessage(gateway *Gateway, channelID string, messageID string) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // CreateThread creates a public thread from an existing message.
@@ -314,12 +324,14 @@ func CreateThread(gateway *Gateway, channelID string, messageID string, name str
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", gateway.Selfbot.User.ID, channelID))
 	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID + "/messages/" + messageID + "/threads")
-	req.SetBodyString(fmt.Sprintf(`{"name":"%s","auto_archive_duration":1440}`, name))
+	if err := setJSONBody(req, map[string]any{"name": name, "auto_archive_duration": 1440}); err != nil {
+		return types.Channel{}, err
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.Channel{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.Channel{}, parseError(resp)
 	}
 
