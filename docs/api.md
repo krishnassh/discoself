@@ -58,7 +58,7 @@ client := discoself.NewClient("your-user-token", &types.DefaultConfig)
 func (client *Client) Connect() error
 ```
 
-Opens the WebSocket connection, runs the login handshake, and starts the event loop. Blocks until the connection is established. The READY event fires and handlers are called before this returns.
+Opens the WebSocket connection, runs the login handshake, and starts the event loop. Blocks until the connection is established. The READY event fires and handlers are called before this returns. Events are then processed in the background, so keep your program running (for example by waiting for a signal). Dropped connections are resumed or re-established automatically; READY handlers run again if a new session had to be started.
 
 ```go
 if err := client.Connect(); err != nil {
@@ -89,7 +89,7 @@ client.Close()
 func (client *Client) AddHandler(event string, function any) error
 ```
 
-Registers a callback for a gateway event. Must be called before `Connect`. The function signature must exactly match the event type -- passing the wrong signature silently fails (the handler is not registered). Use the constants from `types/subscribable.go` for event names.
+Registers a callback for a gateway event. Must be called before `Connect`. The function signature must exactly match the event type -- passing the wrong signature returns an error and the handler is not registered. Use the constants from `types/subscribable.go` for event names.
 
 Supported events and their required function signatures:
 
@@ -757,7 +757,7 @@ const (
 
 ## Handler Signatures
 
-`AddHandler` uses a type assertion on the function value. If the signature does not match exactly, the handler is silently dropped and an error is returned. Always check the return value of `AddHandler` during development.
+`AddHandler` uses a type assertion on the function value. If the signature does not match exactly, the handler is not registered and an error is returned. Always check the return value of `AddHandler` during development.
 
 ```go
 if err := client.AddHandler(types.GatewayEventMessageCreate, myHandler); err != nil {
@@ -926,7 +926,7 @@ Runs the full connection sequence: dials WebSocket, receives HELLO, starts heart
 func (gateway *Gateway) Close() error
 ```
 
-Closes the WebSocket connection and signals the event loop to stop.
+Closes the WebSocket connection, stops reconnecting and closes `CloseChan`.
 
 ---
 

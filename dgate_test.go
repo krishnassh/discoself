@@ -15,25 +15,31 @@ func handleErr(err error) {
 	}
 }
 
-func Test_Close(t *testing.T) {
+// readToken skips live tests unless a token file is present.
+func readToken(t *testing.T) []byte {
 	token, err := os.ReadFile("test_token")
+	if os.IsNotExist(err) {
+		t.Skip("no test_token file")
+	}
 	handleErr(err)
+	return token
+}
+
+func Test_Close(t *testing.T) {
+	token := readToken(t)
 
 	client := NewClient(string(token), &types.DefaultConfig)
 	client.AddHandler(types.GatewayEventReady, func(e *types.ReadyEventData) {
 		fmt.Printf("%#v", e)
 	})
 
-	go func() {
-		handleErr(client.Connect())
-	}()
+	handleErr(client.Connect())
 
 	time.Sleep(10 * time.Second)
 	client.Close()
 }
 func Test_Main(t *testing.T) {
-	token, err := os.ReadFile("test_token")
-	handleErr(err)
+	token := readToken(t)
 
 	client := NewClient(string(token), &types.DefaultConfig)
 
@@ -48,4 +54,5 @@ func Test_Main(t *testing.T) {
 	})
 
 	handleErr(client.Connect())
+	<-client.Gateway.CloseChan
 }
