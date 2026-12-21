@@ -22,7 +22,7 @@ func GetSlashCommands(gateway *Gateway, guildID string) (types.ApplicationComman
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.ApplicationCommandIndex{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.ApplicationCommandIndex{}, parseError(resp)
 	}
 
@@ -47,7 +47,7 @@ func GetUserSlashCommands(gateway *Gateway) (types.ApplicationCommandIndex, erro
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.ApplicationCommandIndex{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.ApplicationCommandIndex{}, parseError(resp)
 	}
 
@@ -60,10 +60,10 @@ func GetUserSlashCommands(gateway *Gateway) (types.ApplicationCommandIndex, erro
 
 // SendSlashCommand sends a slash command interaction to a channel.
 func SendSlashCommand(gateway *Gateway, channelID string, guildID string, command types.ApplicationCommand) bool {
-	sessionID := gateway.SessionID
+	// A made-up ID must not be stored: the gateway would try to resume it.
+	sessionID := gateway.sessionID()
 	if sessionID == "" {
-		gateway.SessionID = GenerateSessionID()
-		sessionID = gateway.SessionID
+		sessionID = GenerateSessionID()
 	}
 
 	req := fasthttp.AcquireRequest()
@@ -75,32 +75,37 @@ func SendSlashCommand(gateway *Gateway, channelID string, guildID string, comman
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", guildID, channelID))
 	req.SetRequestURI("https://discord.com/api/v9/interactions")
-	req.SetBodyString(fmt.Sprintf(
-		`{"type":2,"application_id":"%s","guild_id":"%s","channel_id":"%s","session_id":"%s","nonce":"%s","data":{"version":"%s","id":"%s","name":"%s","type":1,"options":[],"application_command":{"id":"%s","type":1,"application_id":"%s","version":"%s","name":"%s","description":"%s","dm_permission":true,"options":[],"integration_types":[0]},"attachments":[]},"analytics_location":"slash_ui"}`,
-		command.ApplicationID, guildID, channelID, sessionID, GenerateNonce(),
-		command.Version, command.ID, command.Name,
-		command.ID, command.ApplicationID, command.Version, command.Name, command.Description,
-	))
+	data := map[string]any{
+		"version": command.Version, "id": command.ID, "name": command.Name, "type": 1,
+		"options": []any{}, "attachments": []any{},
+		"application_command": map[string]any{
+			"id": command.ID, "type": 1, "application_id": command.ApplicationID,
+			"version": command.Version, "name": command.Name, "description": command.Description,
+			"dm_permission": true, "options": []any{}, "integration_types": []int{0},
+		},
+	}
+	if err := setJSONBody(req, commandInteraction(command.ApplicationID, guildID, channelID, sessionID, data)); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // SendSlashCommandWithOptions sends a slash command interaction with options to a channel.
 func SendSlashCommandWithOptions(gateway *Gateway, channelID string, guildID string, command types.ApplicationCommand, options []any) bool {
-	sessionID := gateway.SessionID
+	// A made-up ID must not be stored: the gateway would try to resume it.
+	sessionID := gateway.sessionID()
 	if sessionID == "" {
-		gateway.SessionID = GenerateSessionID()
-		sessionID = gateway.SessionID
+		sessionID = GenerateSessionID()
 	}
 
-	optionsJSON, err := json.Marshal(options)
-	if err != nil {
-		fmt.Println("Error marshalling options:", err)
-		return false
+	if options == nil {
+		options = []any{}
 	}
 
 	req := fasthttp.AcquireRequest()
@@ -112,25 +117,28 @@ func SendSlashCommandWithOptions(gateway *Gateway, channelID string, guildID str
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", guildID, channelID))
 	req.SetRequestURI("https://discord.com/api/v9/interactions")
-	req.SetBodyString(fmt.Sprintf(
-		`{"type":2,"application_id":"%s","guild_id":"%s","channel_id":"%s","session_id":"%s","nonce":"%s","data":{"version":"%s","id":"%s","name":"%s","type":1,"options":%s,"attachments":[]},"analytics_location":"slash_ui"}`,
-		command.ApplicationID, guildID, channelID, sessionID, GenerateNonce(),
-		command.Version, command.ID, command.Name, string(optionsJSON),
-	))
-
-	if err = requestClient.Do(req, resp); err != nil {
+	data := map[string]any{
+		"version": command.Version, "id": command.ID, "name": command.Name, "type": 1,
+		"options": options, "attachments": []any{},
+	}
+	if err := setJSONBody(req, commandInteraction(command.ApplicationID, guildID, channelID, sessionID, data)); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+
+	if err := requestClient.Do(req, resp); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
+	return isSuccess(resp)
 }
 
 // ClickButton clicks a message component button. interactionID is the custom_id of the button.
 func ClickButton(gateway *Gateway, e *types.MessageEventData, interactionID string) bool {
-	sessionID := gateway.SessionID
+	// A made-up ID must not be stored: the gateway would try to resume it.
+	sessionID := gateway.sessionID()
 	if sessionID == "" {
-		gateway.SessionID = GenerateSessionID()
-		sessionID = gateway.SessionID
+		sessionID = GenerateSessionID()
 	}
 
 	req := fasthttp.AcquireRequest()
@@ -142,14 +150,38 @@ func ClickButton(gateway *Gateway, e *types.MessageEventData, interactionID stri
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s/%s", e.GuildID, e.ChannelID))
 	req.SetRequestURI("https://discord.com/api/v9/interactions")
-	req.SetBodyString(fmt.Sprintf(
-		`{"type":3,"nonce":"%s","guild_id":"%s","channel_id":"%s","message_flags":0,"message_id":"%s","application_id":"%s","session_id":"%s","data":{"component_type":2,"custom_id":"%s"}}`,
-		GenerateNonce(), e.GuildID, e.ChannelID, e.ID, e.Author.ID, sessionID, interactionID,
-	))
+	applicationID := e.ApplicationID
+	if applicationID == "" {
+		applicationID = e.Author.ID
+	}
+	body := map[string]any{
+		"type": 3, "nonce": GenerateNonce(), "channel_id": e.ChannelID,
+		"message_flags": e.Flags, "message_id": e.ID, "application_id": applicationID,
+		"session_id": sessionID,
+		"data":       map[string]any{"component_type": 2, "custom_id": interactionID},
+	}
+	if e.GuildID != "" { // absent in DMs
+		body["guild_id"] = e.GuildID
+	}
+	if err := setJSONBody(req, body); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
+}
+func commandInteraction(applicationID, guildID, channelID, sessionID string, data map[string]any) map[string]any {
+	body := map[string]any{
+		"type": 2, "application_id": applicationID, "channel_id": channelID,
+		"session_id": sessionID, "nonce": GenerateNonce(), "data": data,
+		"analytics_location": "slash_ui",
+	}
+	if guildID != "" { // absent in DMs
+		body["guild_id"] = guildID
+	}
+	return body
 }
