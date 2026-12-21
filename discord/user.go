@@ -22,7 +22,7 @@ func GetUser(gateway *Gateway, userID string) (types.User, error) {
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.User{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.User{}, parseError(resp)
 	}
 
@@ -47,15 +47,17 @@ func GetProfile(gateway *Gateway, userID string, guildID string) (types.User, er
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.User{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.User{}, parseError(resp)
 	}
 
-	var user types.User
-	if err := json.Unmarshal(resp.Body(), &user); err != nil {
+	var profile struct {
+		User types.User `json:"user"`
+	}
+	if err := json.Unmarshal(resp.Body(), &profile); err != nil {
 		return types.User{}, err
 	}
-	return user, nil
+	return profile.User, nil
 }
 
 // ModifyUsername changes the account's username. Requires the account password.
@@ -69,13 +71,16 @@ func ModifyUsername(gateway *Gateway, username string, password string) bool {
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, "https://discord.com/channels/@me")
 	req.SetRequestURI("https://discord.com/api/v9/users/@me")
-	req.SetBodyString(fmt.Sprintf(`{"username":"%s","password":"%s"}`, username, password))
+	if err := setJSONBody(req, map[string]string{"username": username, "password": password}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // SetStatus sets the online status. Valid values: "online", "idle", "dnd", "invisible".
@@ -89,13 +94,16 @@ func SetStatus(gateway *Gateway, status string) bool {
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, "https://discord.com/channels/@me")
 	req.SetRequestURI("https://discord.com/api/v9/users/@me/settings")
-	req.SetBodyString(fmt.Sprintf(`{"status":"%s"}`, status))
+	if err := setJSONBody(req, map[string]string{"status": status}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // SetCustomStatus sets a custom status message and optional emoji.
@@ -111,19 +119,20 @@ func SetCustomStatus(gateway *Gateway, text string, emoji string) bool {
 	setCommonHeaders(req, gateway, "https://discord.com/channels/@me")
 	req.SetRequestURI("https://discord.com/api/v9/users/@me/settings")
 
-	var body string
+	status := map[string]string{"text": text}
 	if emoji != "" {
-		body = fmt.Sprintf(`{"custom_status":{"text":"%s","emoji_name":"%s"}}`, text, emoji)
-	} else {
-		body = fmt.Sprintf(`{"custom_status":{"text":"%s"}}`, text)
+		status["emoji_name"] = emoji
 	}
-	req.SetBodyString(body)
+	if err := setJSONBody(req, map[string]any{"custom_status": status}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // ClearCustomStatus removes the custom status.
@@ -143,7 +152,7 @@ func ClearCustomStatus(gateway *Gateway) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // SetNickname changes the account's nickname in a guild.
@@ -158,13 +167,16 @@ func SetNickname(gateway *Gateway, guildID string, nickname string) bool {
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s", guildID))
 	req.SetRequestURI("https://discord.com/api/v9/guilds/" + guildID + "/members/@me")
-	req.SetBodyString(fmt.Sprintf(`{"nick":"%s"}`, nickname))
+	if err := setJSONBody(req, map[string]string{"nick": nickname}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
 
 // SendFriendRequest sends a friend request to a user by username.
@@ -178,13 +190,16 @@ func SendFriendRequest(gateway *Gateway, username string) bool {
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, "https://discord.com/channels/@me")
 	req.SetRequestURI("https://discord.com/api/v9/users/@me/relationships")
-	req.SetBodyString(fmt.Sprintf(`{"username":"%s","discriminator":null}`, username))
+	if err := setJSONBody(req, map[string]any{"username": username, "discriminator": nil}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // RemoveFriend removes a friend or cancels an outgoing friend request by user ID.
@@ -202,7 +217,7 @@ func RemoveFriend(gateway *Gateway, userID string) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // BlockUser blocks a user by ID.
@@ -222,5 +237,5 @@ func BlockUser(gateway *Gateway, userID string) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
