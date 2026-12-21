@@ -22,7 +22,7 @@ func GetGuild(gateway *Gateway, guildID string) (types.Guild, error) {
 	if err := requestClient.Do(req, resp); err != nil {
 		return types.Guild{}, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return types.Guild{}, parseError(resp)
 	}
 
@@ -47,7 +47,7 @@ func GetGuildChannels(gateway *Gateway, guildID string) ([]types.Channel, error)
 	if err := requestClient.Do(req, resp); err != nil {
 		return nil, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return nil, parseError(resp)
 	}
 
@@ -72,7 +72,7 @@ func GetGuildRoles(gateway *Gateway, guildID string) ([]types.Role, error) {
 	if err := requestClient.Do(req, resp); err != nil {
 		return nil, err
 	}
-	if resp.StatusCode() != 200 {
+	if !isSuccess(resp) {
 		return nil, parseError(resp)
 	}
 
@@ -97,7 +97,7 @@ func KickMember(gateway *Gateway, guildID string, userID string) error {
 	if err := requestClient.Do(req, resp); err != nil {
 		return err
 	}
-	if resp.StatusCode() != 204 {
+	if !isSuccess(resp) {
 		return parseError(resp)
 	}
 	return nil
@@ -115,12 +115,14 @@ func BanMember(gateway *Gateway, guildID string, userID string, deleteMessageSec
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, fmt.Sprintf("https://discord.com/channels/%s", guildID))
 	req.SetRequestURI("https://discord.com/api/v9/guilds/" + guildID + "/bans/" + userID)
-	req.SetBodyString(fmt.Sprintf(`{"delete_message_seconds":%d}`, deleteMessageSeconds))
+	if err := setJSONBody(req, map[string]int{"delete_message_seconds": deleteMessageSeconds}); err != nil {
+		return err
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		return err
 	}
-	if resp.StatusCode() != 204 {
+	if !isSuccess(resp) {
 		return parseError(resp)
 	}
 	return nil
@@ -140,7 +142,7 @@ func UnbanMember(gateway *Gateway, guildID string, userID string) error {
 	if err := requestClient.Do(req, resp); err != nil {
 		return err
 	}
-	if resp.StatusCode() != 204 {
+	if !isSuccess(resp) {
 		return parseError(resp)
 	}
 	return nil
@@ -160,7 +162,7 @@ func AddRole(gateway *Gateway, guildID string, userID string, roleID string) err
 	if err := requestClient.Do(req, resp); err != nil {
 		return err
 	}
-	if resp.StatusCode() != 204 {
+	if !isSuccess(resp) {
 		return parseError(resp)
 	}
 	return nil
@@ -180,7 +182,7 @@ func RemoveRole(gateway *Gateway, guildID string, userID string, roleID string) 
 	if err := requestClient.Do(req, resp); err != nil {
 		return err
 	}
-	if resp.StatusCode() != 204 {
+	if !isSuccess(resp) {
 		return parseError(resp)
 	}
 	return nil
@@ -201,7 +203,7 @@ func LeaveGuild(gateway *Gateway, guildID string) bool {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 204
+	return isSuccess(resp)
 }
 
 // SetSlowmode sets the slowmode delay (in seconds) for a channel. Pass 0 to disable.
@@ -215,11 +217,14 @@ func SetSlowmode(gateway *Gateway, channelID string, seconds int) bool {
 	req.Header.SetContentType("application/json")
 	setCommonHeaders(req, gateway, "https://discord.com/channels/@me")
 	req.SetRequestURI("https://discord.com/api/v9/channels/" + channelID)
-	req.SetBodyString(fmt.Sprintf(`{"rate_limit_per_user":%d}`, seconds))
+	if err := setJSONBody(req, map[string]int{"rate_limit_per_user": seconds}); err != nil {
+		fmt.Println("Error:", err)
+		return false
+	}
 
 	if err := requestClient.Do(req, resp); err != nil {
 		fmt.Println("Error:", err)
 		return false
 	}
-	return resp.StatusCode() == 200
+	return isSuccess(resp)
 }
