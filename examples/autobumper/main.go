@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,6 +28,7 @@ var token string
 var guildID string
 var channelID string
 var client *discoself.Client
+var startBumping sync.Once
 
 func main() {
 	if token == "" {
@@ -62,12 +64,15 @@ func main() {
 func onReady(e *types.ReadyEventData) {
 	fmt.Printf("Logged in as: %s\n", e.User.Username)
 
-	go func() {
-		for {
-			sendBump()
-			time.Sleep(2 * time.Hour)
-		}
-	}()
+	// READY fires again after a re-login; only start one loop.
+	startBumping.Do(func() {
+		go func() {
+			for {
+				sendBump()
+				time.Sleep(2 * time.Hour)
+			}
+		}()
+	})
 }
 
 func sendBump() {
