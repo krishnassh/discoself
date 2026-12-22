@@ -48,11 +48,18 @@ Create a new client and connect to the Discord gateway.
 
 ```go
 func main() {
-    client := discord.NewClient("user-token", &types.DefaultConfig)
+    client := discoself.NewClient("user-token", &types.DefaultConfig)
 
     client.AddHandler(types.GatewayEventReady, func(e *types.ReadyEventData) {
         fmt.Println("Logged in as:", e.User.Username)
     })
+
+    if err := client.Connect(); err != nil {
+        log.Fatal(err)
+    }
+    defer client.Close()
+
+    select {} // events are handled in the background
 }
 ```
 
