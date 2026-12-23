@@ -15,3 +15,6 @@ require (
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	golang.org/x/net v0.53.0 // indirect
 )
+
+// Published by mistake; use v0.2.0 or later.
+retract [v0.1.0, v0.1.5]
